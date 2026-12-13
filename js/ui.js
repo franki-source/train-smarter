@@ -6,7 +6,7 @@ export const h = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp
 // Zwei Bilder (Start/Ende) werden als kurze Schleife übergeblendet, sonst Galerie oder Platzhalter
 export function mediaHtml(ex, cls = "") {
   const imgs = ex.img || [];
-  if (!imgs.length) return `<div class="demo ph ${cls}">${catIcon(ex.c)}</div>`;
+  if (!imgs.length) return `<div class="demo ph ${cls}"><div>${catIcon(ex.c)}${ex.lib ? `<small>Kein Bild vorhanden, Video über die Suche ansehen</small>` : ""}</div></div>`;
   const anim = imgs.length === 2 && (ex.src === "lib" || ex.src === "free-exercise-db");
   if (anim) return `<div class="demo anim ${cls}">${imgs.map((u) => `<img src="${h(u)}" alt="">`).join("")}</div>`;
   if (imgs.length === 1) return `<div class="demo ${cls}"><img src="${h(imgs[0])}" alt=""></div>`;

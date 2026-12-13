@@ -1,7 +1,7 @@
 // Kuratierte Übungen für Rücken und Core (mit deutschen Anleitungen und lokalen Bildern)
 // plus fertige Programme. Bilder: free-exercise-db (gemeinfrei), Bird Dog: wger.de (CC-BY-SA).
 
-const MAT = "Gym mat", BW = "none (bodyweight exercise)", DB = "Dumbbell", CABLE = "Cable machine", BAR = "Pull-up bar";
+const TRX = "TRX", MAT = "Gym mat", BW = "none (bodyweight exercise)", DB = "Dumbbell", CABLE = "Cable machine", BAR = "Pull-up bar";
 
 // key, Ordner unter media/ex, Bilder, Namen, Kategorie, Muskeln, Hinweise
 const raw = [
@@ -88,6 +88,28 @@ const raw = [
     tip: "Gut für Haltung und hintere Schulter." },
   { key: "farmers-walk", dir: "Farmers_Walk", n: "Farmer's Walk", de: "Farmer's Walk (Gehen mit Gewicht)", c: "Back", pm: ["ruecken"], sm: ["bauch", "schultern"], eq: [DB],
     cues: ["Zwei Kurzhanteln halten, aufrecht stehen, Schultern nach hinten unten.", "Kleine, feste Schritte gehen, Rumpf angespannt.", "Nicht zur Seite kippen. Nach der Zeit die Hanteln kontrolliert abstellen."] },
+  // ---------- TRX / Schlingentrainer ----------
+  { key: "trx-row", dir: "Suspended_Row", n: "TRX Row", de: "TRX-Rudern", c: "Back", pm: ["ruecken"], sm: ["bizeps", "schultern"], eq: [TRX],
+    cues: ["Griffe auf Brusthöhe einstellen, Arme gestreckt, nach hinten lehnen. Körper bildet eine gerade Linie.", "Brust zu den Händen ziehen, Ellbogen eng am Körper, Schulterblätter zusammen.", "Kontrolliert zurück, Bauch und Gesäß bleiben angespannt."],
+    tip: "Schwerer: Füße weiter nach vorn setzen, der Körper liegt flacher." },
+  { key: "trx-row-flat", dir: "Inverted_Row_with_Straps", n: "TRX Inverted Row", de: "TRX-Rudern waagerecht", c: "Back", pm: ["ruecken"], sm: ["bizeps", "bauch"], eq: [TRX],
+    cues: ["Unter den Griffen auf den Rücken legen, Fersen am Boden, Körper gerade wie ein Brett.", "Brust zu den Händen ziehen, Schulterblätter zusammen.", "Pause oben, dann kontrolliert absenken. Hüfte nicht durchhängen lassen."],
+    tip: "Zu schwer? Knie anwinkeln oder steiler stehen." },
+  { key: "trx-fallout", dir: "Suspended_Fallout", n: "TRX Fallout", de: "TRX Fallout (Rollout)", c: "Abs", pm: ["bauch"], sm: ["schultern", "ruecken"], eq: [TRX],
+    cues: ["Griffe unterhalb der Hüfte, in den Stütz lehnen, Arme gestreckt.", "Körper gerade halten und die Arme nach vorn oben über den Kopf wandern lassen, bis die Spannung hoch ist.", "Mit Bauchkraft zurückziehen. Nicht ins Hohlkreuz fallen."],
+    tip: "Je weiter du dich nach vorn lehnst, desto schwerer wird es." },
+  { key: "trx-knee-tuck", dir: "Suspended_Reverse_Crunch", n: "TRX Knee Tuck", de: "TRX Knie-Anzug im Stütz", c: "Abs", pm: ["bauch"], sm: ["schultern"], eq: [TRX],
+    cues: ["Liegestützposition, Füße in den Schlaufen, Körper gerade, Hüfte nicht durchhängen.", "Knie zur Brust ziehen und dabei das Becken leicht einrollen.", "Kontrolliert zurück in die gestreckte Position."],
+    tip: "Arme stabil halten, die Bewegung kommt aus dem Bauch." },
+  { key: "trx-y-fly", dir: "", frames: 0, n: "TRX Y-Fly", de: "TRX Y-Fly", c: "Back", pm: ["ruecken", "schultern"], sm: [], eq: [TRX],
+    cues: ["Griffe fassen, nach hinten lehnen, Arme gestreckt vor dem Körper, Körper gerade.", "Arme in einer Y-Form schräg nach oben außen ziehen, Daumen zeigen nach oben, Schulterblätter zusammen.", "Langsam zurück. Bauch und Gesäß bleiben angespannt."],
+    tip: "Zu schwer? Steiler stehen, näher am Anker." },
+  { key: "trx-face-pull", dir: "", frames: 0, n: "TRX Face Pull", de: "TRX Face Pull (T-Fly)", c: "Back", pm: ["schultern", "ruecken"], sm: [], eq: [TRX],
+    cues: ["Griffe auf Brusthöhe, nach hinten lehnen, Arme gestreckt.", "Ellbogen hoch und nach außen führen, Griffe Richtung Stirn ziehen.", "Schulterblätter zusammen, kurz halten, langsam zurück."],
+    tip: "Gut gegen Rundrücken und für die hintere Schulter." },
+  { key: "trx-ham-curl", dir: "", frames: 0, n: "TRX Hamstring Curl", de: "TRX Beinbeuger (Rückenlage)", c: "Legs", pm: ["beinbeuger"], sm: ["gesaess", "ruecken"], eq: [TRX],
+    cues: ["Rückenlage, Fersen in den Schlaufen, Hüfte angehoben (Brücke), Arme am Boden.", "Fersen zum Gesäß ziehen, die Hüfte bleibt dabei oben.", "Langsam wieder strecken, ohne die Hüfte abzusenken."],
+    tip: "Zu schwer? Erst nur die Brücke halten." },
 ];
 
 export const LIB = raw.map((x) => ({
@@ -115,90 +137,88 @@ const COOL = [
 
 export const PROGRAMS = [
   {
-    id: "core-basis", name: "Core Basis", level: "Einsteiger", equip: "Matte", cover: "k-dead-bug",
-    desc: "Bauch und Rumpf stabilisieren, nur mit Körpergewicht. Ein guter Start, wenn du länger nicht trainiert hast.",
-    blocks: [
-      { name: "Aufwärmen", items: W },
-      { name: "Core", items: [
-        { k: "dead-bug", sets: 3, reps: 10, alt: true, rest: 40 },
-        { k: "plank", sets: 3, sec: 30, rest: 45 },
-        { k: "side-plank", sets: 3, sec: 20, perSide: true, rest: 30 },
-        { k: "reverse-crunch", sets: 3, reps: 12, rest: 40 },
-        { k: "bird-dog", sets: 3, reps: 8, alt: true, rest: 40 },
-        { k: "mountain-climbers", sets: 3, sec: 30, rest: 45 },
-        { k: "russian-twist", sets: 3, reps: 20, alt: true, rest: 40 },
-        { k: "superman", sets: 3, reps: 10, rest: 40 },
-        { k: "glute-bridge", sets: 3, reps: 12, rest: 40 },
-      ] },
-      { name: "Abkühlen", items: COOL },
-    ],
-  },
-  {
-    id: "ruecken-basis", name: "Rücken Basis", level: "Einsteiger", equip: "Matte, 2 Kurzhanteln", cover: "k-superman",
-    desc: "Unteren und oberen Rücken kräftigen, dazu Gesäß und hintere Schulter. Kurzhanteln leicht wählen.",
-    blocks: [
-      { name: "Aufwärmen", items: W },
-      { name: "Rücken", items: [
-        { k: "superman", sets: 3, reps: 10, rest: 40 },
-        { k: "glute-bridge", sets: 3, reps: 12, rest: 40 },
-        { k: "db-row", sets: 3, reps: 12, rest: 50 },
-        { k: "bird-dog", sets: 3, reps: 8, alt: true, rest: 40 },
-        { k: "reverse-fly", sets: 3, reps: 12, rest: 45 },
-        { k: "db-rdl", sets: 3, reps: 10, rest: 50 },
-        { k: "single-leg-bridge", sets: 2, reps: 8, perSide: true, rest: 30 },
-        { k: "farmers-walk", sets: 2, sec: 40, rest: 45 },
-        { k: "side-plank", sets: 2, sec: 20, perSide: true, rest: 30 },
-      ] },
-      { name: "Abkühlen", items: COOL },
-    ],
-  },
-  {
-    id: "ruecken-core-zuhause", name: "Rücken & Core Zuhause", level: "Mittel", equip: "Matte, 2 Kurzhanteln", cover: "k-bird-dog",
-    desc: "Der Mix aus beidem: Rumpfstabilität und Rückenkraft in 50 Minuten, ohne Studio.",
-    blocks: [
-      { name: "Aufwärmen", items: W },
-      { name: "Rücken", items: [
-        { k: "db-row", sets: 3, reps: 12, rest: 50 },
-        { k: "superman", sets: 3, reps: 12, rest: 40 },
-        { k: "db-rdl", sets: 3, reps: 10, rest: 50 },
-        { k: "reverse-fly", sets: 3, reps: 12, rest: 40 },
-        { k: "single-leg-bridge", sets: 2, reps: 8, perSide: true, rest: 30 },
-      ] },
-      { name: "Core", items: [
-        { k: "dead-bug", sets: 3, reps: 10, alt: true, rest: 40 },
-        { k: "plank", sets: 3, sec: 40, rest: 45 },
-        { k: "side-plank", sets: 3, sec: 25, perSide: true, rest: 30 },
-        { k: "reverse-crunch", sets: 3, reps: 12, rest: 40 },
-        { k: "russian-twist", sets: 2, reps: 20, alt: true, rest: 40 },
-      ] },
-      { name: "Abkühlen", items: COOL },
-    ],
-  },
-  {
-    id: "ruecken-core-studio", name: "Rücken & Core Studio", level: "Mittel", equip: "Kabelzug, Rückenstrecker, Kurzhanteln", cover: "k-cable-row",
-    desc: "Das volle Programm im Studio: Rudern, Latzug, Rückenstrecker und Core-Arbeit am Kabelzug, rund 60 Minuten.",
+    id: "ruecken-studio", name: "Rücken Studio", level: "Mittel", equip: "Kabelzug, Rückenstrecker, TRX, Kurzhanteln", cover: "k-cable-row",
+    desc: "Rückenkraft im Studio: Latzug und Rudern am Kabel, TRX für die hintere Schulter, Rückenstrecker und rumänisches Kreuzheben.",
     blocks: [
       { name: "Aufwärmen", items: W },
       { name: "Rücken", items: [
         { k: "lat-pulldown", sets: 3, reps: 12, rest: 50 },
         { k: "cable-row", sets: 3, reps: 12, rest: 50 },
-        { k: "straight-arm", sets: 2, reps: 12, rest: 45 },
-        { k: "face-pull", sets: 3, reps: 15, rest: 45 },
+        { k: "trx-row", sets: 3, reps: 12, rest: 45 },
+        { k: "trx-y-fly", sets: 3, reps: 10, rest: 45 },
+        { k: "face-pull", sets: 3, reps: 15, rest: 40 },
         { k: "back-extension", sets: 3, reps: 12, rest: 50 },
         { k: "db-rdl", sets: 3, reps: 10, rest: 60 },
+        { k: "single-leg-bridge", sets: 2, reps: 8, perSide: true, rest: 30 },
       ] },
+      { name: "Abkühlen", items: COOL },
+    ],
+  },
+  {
+    id: "core-studio", name: "Core Studio", level: "Mittel", equip: "Kabelzug, TRX, Matte", cover: "k-trx-fallout",
+    desc: "Rumpfstabilität mit Kabelzug und TRX: Anti-Rotation, Fallout, Planks und Seitstütz.",
+    blocks: [
+      { name: "Aufwärmen", items: W },
       { name: "Core", items: [
         { k: "pallof-press", sets: 3, reps: 10, perSide: true, rest: 30 },
         { k: "cable-crunch", sets: 3, reps: 12, rest: 45 },
+        { k: "trx-fallout", sets: 3, reps: 10, rest: 45 },
+        { k: "trx-knee-tuck", sets: 3, reps: 10, rest: 45 },
         { k: "dead-bug", sets: 3, reps: 10, alt: true, rest: 40 },
         { k: "plank", sets: 3, sec: 45, rest: 45 },
-        { k: "side-plank", sets: 2, sec: 25, perSide: true, rest: 30 },
+        { k: "side-plank", sets: 3, sec: 30, perSide: true, rest: 30 },
+        { k: "mountain-climbers", sets: 3, sec: 30, rest: 40 },
+        { k: "russian-twist", sets: 3, reps: 20, alt: true, rest: 40 },
+      ] },
+      { name: "Abkühlen", items: COOL },
+    ],
+  },
+  {
+    id: "ruecken-core-trx", name: "Rücken & Core TRX", level: "Fortgeschritten", equip: "TRX, Matte", cover: "k-trx-row",
+    desc: "Ein Programm komplett am Schlingentrainer: Rudern, Y-Fly, Face Pull, Beinbeuger, Fallout und Knie-Anzug, dazu Planks.",
+    blocks: [
+      { name: "Aufwärmen", items: W },
+      { name: "Rücken", items: [
+        { k: "trx-row", sets: 3, reps: 12, rest: 45 },
+        { k: "trx-row-flat", sets: 3, reps: 10, rest: 50 },
+        { k: "trx-y-fly", sets: 3, reps: 10, rest: 45 },
+        { k: "trx-face-pull", sets: 3, reps: 12, rest: 40 },
+        { k: "trx-ham-curl", sets: 3, reps: 10, rest: 45 },
+      ] },
+      { name: "Core", items: [
+        { k: "trx-fallout", sets: 3, reps: 10, rest: 45 },
+        { k: "trx-knee-tuck", sets: 3, reps: 10, rest: 45 },
+        { k: "plank", sets: 3, sec: 45, rest: 40 },
+        { k: "side-plank", sets: 3, sec: 30, perSide: true, rest: 30 },
+        { k: "dead-bug", sets: 2, reps: 10, alt: true, rest: 35 },
+      ] },
+      { name: "Abkühlen", items: COOL },
+    ],
+  },
+  {
+    id: "ruecken-core-studio", name: "Rücken & Core Studio", level: "Mittel", equip: "Kabelzug, Rückenstrecker, TRX, Kurzhanteln", cover: "k-lat-pulldown",
+    desc: "Das volle Programm im Studio, etwa 60 Minuten: Rücken an Kabelzug, TRX und Rückenstrecker, danach Core.",
+    blocks: [
+      { name: "Aufwärmen", items: W },
+      { name: "Rücken", items: [
+        { k: "lat-pulldown", sets: 3, reps: 12, rest: 50 },
+        { k: "cable-row", sets: 3, reps: 12, rest: 50 },
+        { k: "trx-row", sets: 3, reps: 12, rest: 45 },
+        { k: "trx-y-fly", sets: 2, reps: 10, rest: 40 },
+        { k: "back-extension", sets: 3, reps: 12, rest: 50 },
+        { k: "db-rdl", sets: 3, reps: 10, rest: 55 },
+      ] },
+      { name: "Core", items: [
+        { k: "pallof-press", sets: 3, reps: 10, perSide: true, rest: 30 },
+        { k: "trx-fallout", sets: 3, reps: 10, rest: 45 },
+        { k: "trx-knee-tuck", sets: 2, reps: 10, rest: 40 },
+        { k: "plank", sets: 3, sec: 45, rest: 40 },
+        { k: "side-plank", sets: 2, sec: 30, perSide: true, rest: 30 },
       ] },
       { name: "Abkühlen", items: COOL },
     ],
   },
 ];
-
 export const getProgram = (id) => PROGRAMS.find((p) => p.id === id);
 
 // Programm in einzelne Schritte zerlegen: Arbeit und Pause im Wechsel

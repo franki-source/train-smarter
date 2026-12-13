@@ -535,7 +535,7 @@ function renderExerciseDetail(id) {
     html += `<div class="list">${hist.map(({ w, en }) => `<a class="item" href="#/w/${w.id}"><div class="grow"><div class="sub">${dateFmt(w.date)}</div>
       <div>${en.sets.map((s) => isCardio(ex) ? `${fmt(s.w)} min` : `${fmt(s.w) || 0}×${s.r}`).join(" · ")}</div></div></a>`).join("")}</div>`;
   }
-  if (ex.src) html += `<p class="small muted mt">Bildquelle: ${ex.src === "lib" ? h(ex.credit) : ex.src === "wger" ? "wger.de (CC-BY-SA)" : "free-exercise-db (gemeinfrei)"}</p>`;
+  if (ex.src && ex.img?.length) html += `<p class="small muted mt">Bildquelle: ${ex.src === "lib" ? h(ex.credit) : ex.src === "wger" ? "wger.de (CC-BY-SA)" : "free-exercise-db (gemeinfrei)"}</p>`;
   if (ex.custom) html += `<button class="btn danger block mt" data-act="del-custom" data-id="${h(ex.id)}">Eigene Übung löschen</button>`;
   view.innerHTML = html;
 }
