@@ -10,6 +10,7 @@ const DEFAULT = () => ({
   activeMesoId: null,
   workouts: [],
   current: null,
+  run: null, // laufendes Programm (Rücken & Core)
 });
 
 export let state = load();

@@ -7,10 +7,12 @@ import {
   activeMeso, mesoProgress, isDeload, targetRir, targetSets, suggest, lastPerformance,
   num, fmt, e1rm, weekStart, weeklyVolume, feedbackDelta, bestE1rm, warmupSets, platesPerSide,
 } from "./logic.js";
+import { h, mediaHtml, howtoHtml, ytUrl } from "./ui.js";
+import { PROGRAMS, getProgram, progMinutes, progExerciseCount, LIB } from "./library.js";
+import { initPlayer, startProgram, resumeProgram } from "./player.js";
 
 const $ = (s, el = document) => el.querySelector(s);
 const view = $("#view");
-const h = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const dateFmt = (d, o = { weekday: "short", day: "2-digit", month: "2-digit" }) => new Date(d).toLocaleDateString("de-DE", o);
 const timeFmt = (d) => new Date(d).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
 const mins = (a, b) => Math.max(0, Math.round((new Date(b) - new Date(a)) / 60000));
@@ -30,7 +32,7 @@ function setTop(title, actionHtml = "") {
 
 // Bild mit Platzhalter-Rückfall
 function thumb(ex) {
-  if (ex.img?.length) return `<div class="thumb"><img loading="lazy" alt="" src="${h(ex.img[0])}" data-fb="${h(catIcon(ex.c))}"></div>`;
+  if (ex.img?.length) return `<div class="thumb${ex.src === "lib" ? " cover" : ""}"><img loading="lazy" alt="" src="${h(ex.img[ex.thumb || 0])}" data-fb="${h(catIcon(ex.c))}"></div>`;
   return `<div class="thumb ph">${catIcon(ex.c)}</div>`;
 }
 document.addEventListener("error", (e) => {
@@ -39,7 +41,7 @@ document.addEventListener("error", (e) => {
     const p = img.parentElement;
     p.classList.add("ph");
     p.textContent = img.dataset.fb;
-  } else if (img.tagName === "IMG" && img.closest(".gallery")) img.remove();
+  } else if (img.tagName === "IMG" && img.closest(".gallery, .demo")) img.remove();
 }, true);
 
 const exSub = (ex) => [ex.de && ex.n !== ex.de ? ex.n : "", ...(ex.pm || []).map((g) => GROUPS[g]), isCardio(ex) ? "Cardio" : ""].filter(Boolean).join(" · ");
@@ -49,6 +51,8 @@ const routes = [
   [/^#\/training$/, renderTraining],
   [/^#\/workout$/, renderWorkout],
   [/^#\/w\/(.+)$/, renderWorkoutDetail],
+  [/^#\/prog$/, renderPrograms],
+  [/^#\/prog\/(.+)$/, renderProgram],
   [/^#\/plan$/, renderPlan],
   [/^#\/plan\/(.+)$/, renderMesoEdit],
   [/^#\/ex$/, renderExercises],
@@ -60,7 +64,7 @@ const routes = [
 function render() {
   const hash = location.hash || "#/training";
   const tab = hash.split("/")[1];
-  const tabName = { workout: "training", w: "training" }[tab] || tab;
+  const tabName = { workout: "training", w: "training", volume: "training", plan: "prog" }[tab] || tab;
   document.querySelectorAll("#tabs a").forEach((a) => a.classList.toggle("on", a.dataset.tab === tabName));
   for (const [re, fn] of routes) {
     const m = hash.match(re);
@@ -70,6 +74,7 @@ function render() {
 }
 let lastHash = "";
 window.addEventListener("hashchange", () => {
+  closeSheet();
   const scrollReset = location.hash !== lastHash;
   lastHash = location.hash;
   render();
@@ -83,7 +88,13 @@ function renderTraining() {
   const meso = activeMeso();
   let html = "";
 
-  if (state.current) {
+  if (state.run) {
+    const rp = getProgram(state.run.progId);
+    html += `<div class="card hero">
+      <h3>Programm läuft</h3>
+      <p class="muted">${h(rp?.name || "")} · seit ${timeFmt(state.run.start)} Uhr</p>
+      <button class="btn primary block mt" data-act="run-resume">Fortsetzen</button></div>`;
+  } else if (state.current) {
     html += `<div class="card hero">
       <h3>Training läuft</h3>
       <p class="muted">${h(state.current.name)} · seit ${timeFmt(state.current.date)} Uhr</p>
@@ -105,16 +116,15 @@ function renderTraining() {
         <button class="btn primary block mt" data-act="start-meso">Training starten</button>
       </div>`;
     }
-  } else {
-    html += `<div class="card"><h3>Kein Plan aktiv</h3>
-      <p class="muted">Lege einen Mesozyklus an, dann schlägt dir die App Gewichte und Wiederholungen vor.</p>
-      <a class="btn primary block mt" href="#/plan">Mesozyklus anlegen</a></div>`;
   }
-  if (!state.current) html += `<button class="btn block" data-act="start-free">Freies Training starten</button>`;
+
+  // Fertige Programme: immer sichtbar, solange kein Programm läuft
+  if (!state.run) html += `<h2>Rücken &amp; Core</h2><p class="small muted">Such dir ein Programm aus und tippe auf Starten. Die App führt dich durch jede Übung.</p>${PROGRAMS.map(progCard).join("")}`;
+  if (!state.current && !state.run) html += `<button class="btn block" data-act="start-free">Freies Krafttraining starten</button>`;
 
   // Wochenüberblick
   const wv = weeklyVolume(weekStart(new Date()));
-  html += `<h2>Diese Woche</h2><div class="stat">
+  html += `<div class="row between"><h2>Diese Woche</h2><a class="small" href="#/volume">Volumen ›</a></div><div class="stat">
     <div><b>${wv.workouts}</b><span>Trainings</span></div>
     <div><b>${wv.sets}</b><span>Sätze</span></div>
     <div><b>${Math.round(wv.tonnage).toLocaleString("de-DE")}</b><span>kg bewegt</span></div></div>`;
@@ -137,6 +147,55 @@ function weekPills(meso, p) {
   }
   return `<div class="week-pills">${s}</div>`;
 }
+
+// ================= Programme (Rücken & Core) =================
+function progCard(p) {
+  const cover = getEx(p.cover);
+  return `<a class="pcard" href="#/prog/${p.id}">
+    <div class="pc-img">${cover.img?.length ? `<img loading="lazy" alt="" src="${h(cover.img[cover.thumb || 0])}">` : ""}</div>
+    <div class="pc-txt"><b>${h(p.name)}</b>
+      <span>ca. ${progMinutes(p)} Min · ${h(p.level)}</span>
+      <span class="muted">${h(p.equip)}</span></div></a>`;
+}
+
+function renderPrograms() {
+  setTop("Programme");
+  view.innerHTML = `<p class="muted small">Fertige Programme für Rücken und Core. Jedes dauert 45 bis 60 Minuten mit Aufwärmen und Abkühlen.</p>
+    ${PROGRAMS.map(progCard).join("")}
+    <h2>Eigener Kraftplan</h2>
+    <div class="list"><a class="item chev" href="#/plan"><div class="grow"><div class="name">Mesozyklen</div>
+      <div class="sub">${state.mesos.length ? `${state.mesos.length} Zyklen` : "Trainingsblöcke mit Progression selbst planen"}</div></div></a></div>`;
+}
+
+function renderProgram(id) {
+  const p = getProgram(id);
+  if (!p) { go("#/prog"); return; }
+  setTop(p.name);
+  const blocks = p.blocks.map((b) => `<h2>${h(b.name)}</h2><div class="list">${b.items.map((it) => {
+    const ex = getEx("k-" + it.k);
+    const dose = `${it.sets} × ${it.sec ? `${it.sec} s` : `${it.reps} Wdh.`}${it.perSide ? " pro Seite" : it.alt ? " wechselnd" : ""}`;
+    return `<button class="item chev" data-act="ex-view" data-id="${h(ex.id)}">${thumb(ex)}
+      <div class="grow"><div class="name">${h(exName(ex))}</div><div class="sub">${dose}</div></div></button>`;
+  }).join("")}</div>`).join("");
+  view.innerHTML = `<div class="stat"><div><b>${progMinutes(p)}</b><span>Minuten</span></div><div><b>${progExerciseCount(p)}</b><span>Übungen</span></div><div><b>${h(p.level)}</b><span>Niveau</span></div></div>
+    <p class="mt">${h(p.desc)}</p><p class="small muted">Du brauchst: ${h(p.equip)}</p>
+    <button class="btn primary block mt" data-act="prog-start" data-id="${p.id}">Programm starten</button>
+    <p class="small muted mt">Tippe auf eine Übung, um sie vorher anzuschauen.</p>
+    ${blocks}
+    <p class="small muted mt">Bei Schmerzen die Übung abbrechen. Bei bekannten Rückenproblemen vorher ärztlich abklären, welche Übungen für dich passen.</p>
+    <button class="btn primary block mt" data-act="prog-start" data-id="${p.id}">Programm starten</button>`;
+}
+
+// Übung anschauen, ohne den aktuellen Bildschirm zu verlassen (auch mitten im Training)
+function openViewer(id) {
+  const ex = getEx(id);
+  openSheet(exName(ex), `${mediaHtml(ex)}
+    <div class="mt">${(ex.pm || []).map((g) => `<span class="tag p">${GROUPS[g]}</span>`).join("")}${(ex.sm || []).map((g) => `<span class="tag">${GROUPS[g]}</span>`).join("")}</div>
+    <h2>So geht's</h2>${howtoHtml(ex)}
+    <a class="btn block mt" href="${h(ytUrl(ex))}" target="_blank" rel="noopener">▶ Video-Anleitung suchen</a>
+    <a class="btn ghost block mt" href="#/ex/${h(ex.id)}" data-act="close-sheet">Verlauf und Notiz</a>`);
+}
+function openSmall(title, html) { openSheet(title, html); sheet.querySelector(".panel").style.height = "auto"; }
 
 function newEntry(exId, opts = {}) {
   const ex = getEx(exId);
@@ -190,8 +249,8 @@ function renderWorkout() {
     const cardio = isCardio(ex);
     const last = lastPerformance(en.exId, w.id);
     html += `<div class="ex-card">
-      <div class="ex-head">${thumb(ex)}
-        <div class="grow"><a class="name" style="color:var(--text);text-decoration:none" href="#" data-act="ex-info" data-id="${h(ex.id)}">${h(exName(ex))}</a>
+      <div class="ex-head"><button class="ex-open" data-act="ex-view" data-id="${h(ex.id)}" aria-label="Übung anschauen">${thumb(ex)}<span class="play">▶</span></button>
+        <div class="grow"><button class="name linkish" data-act="ex-view" data-id="${h(ex.id)}">${h(exName(ex))}</button>
         <div class="target">${cardio ? "Cardio" : `${en.sets.filter((s) => s.type !== "W").length} × ${en.repMin}–${en.repMax}${en.rir !== "" ? ` · RIR ${en.rir}` : ""}`}${last ? ` · zuletzt ${dateFmt(last.date, { day: "2-digit", month: "2-digit" })}` : ""}</div></div>
         <button class="btn ghost sm" data-act="entry-menu" data-e="${ei}" aria-label="Optionen">⋯</button></div>
       ${en.hint ? `<div class="hint${en.hint.startsWith("Deload") ? " warn" : ""}">${h(en.hint)}</div>` : ""}
@@ -199,10 +258,11 @@ function renderWorkout() {
       <table class="sets"><thead><tr><th>#</th><th>Vorher</th><th>${cardio ? "Min" : "kg"}</th><th>${cardio ? "km" : "Wdh"}</th>${cardio ? "" : "<th>RIR</th>"}<th></th></tr></thead><tbody>
       ${(() => { let wi = 0; return en.sets.map((s, si) => {
         const warm = s.type === "W";
-        const prev = warm ? null : last?.sets[wi++];
+        const prev = warm ? null : last?.sets[wi];
+        if (!warm) wi++;
         return `<tr class="${s.done ? "done" : ""}${warm ? " warm" : ""}">
         <td class="n">${warm ? "W" : wi}${s.pr ? "★" : ""}</td>
-        <td class="prev">${prev ? (cardio ? `${fmt(prev.w)}′` : `${fmt(prev.w) || 0}×${prev.r}`) : "–"}</td>
+        <td class="prev">${prev ? (prev.u ? `${fmt(prev.r)}${prev.u === "s" ? " s" : "×"}` : cardio ? `${fmt(prev.w)}′` : `${fmt(prev.w) || 0}×${prev.r}`) : "–"}</td>
         <td><input inputmode="decimal" data-e="${ei}" data-s="${si}" data-f="w" value="${h(fmt(s.w))}" placeholder="–"></td>
         <td><input inputmode="${cardio ? "decimal" : "numeric"}" data-e="${ei}" data-s="${si}" data-f="r" value="${h(cardio ? fmt(s.r) : s.r)}" placeholder="–"></td>
         ${cardio ? "" : `<td><input inputmode="numeric" data-e="${ei}" data-s="${si}" data-f="rir" value="${h(s.rir)}" placeholder="–"></td>`}
@@ -315,17 +375,17 @@ function renderWorkoutDetail(id) {
   const prs = w.entries.reduce((a, en) => a + en.sets.filter((s) => s.pr).length, 0);
   let html = `<p class="muted">${dateFmt(w.date, { weekday: "long", day: "numeric", month: "long", year: "numeric" })} · ${timeFmt(w.date)}–${timeFmt(w.end)} Uhr</p>
     <div class="stat"><div><b>${mins(w.date, w.end)}</b><span>Minuten</span></div><div><b>${work.length}</b><span>Sätze</span></div>
-    <div><b>${Math.round(work.reduce((a, s) => a + num(s.w) * num(s.r), 0)).toLocaleString("de-DE")}</b><span>kg bewegt</span></div><div><b>${prs}</b><span>Rekorde</span></div></div>
+    ${w.program ? `<div><b>${w.entries.length}</b><span>Übungen</span></div>` : `<div><b>${Math.round(work.reduce((a, s) => a + num(s.w) * num(s.r), 0)).toLocaleString("de-DE")}</b><span>kg bewegt</span></div><div><b>${prs}</b><span>Rekorde</span></div>`}</div>
     ${w.feedback ? `<p class="small muted mt">Feedback: ${Object.entries(w.feedback).filter(([, v]) => v).map(([g, v]) => `${GROUPS[g]} ${v > 0 ? "zu wenig" : "zu viel"}`).join(", ")}</p>` : ""}
     <div class="mt"></div>`;
   for (const en of w.entries) {
     const ex = getEx(en.exId);
     const cardio = isCardio(ex);
     html += `<div class="card"><div class="ex-head">${thumb(ex)}<div class="grow"><a class="name" style="color:var(--text);text-decoration:none" href="#/ex/${h(ex.id)}">${h(exName(ex))}</a></div></div>
-      ${en.sets.map((s, i) => `<div class="row between small"><span class="muted">${s.type === "W" ? "Aufwärmen" : `Satz ${i + 1 - en.sets.slice(0, i).filter((x) => x.type === "W").length}`}${s.pr ? " ★" : ""}</span><span>${cardio ? `${fmt(s.w) || "–"} min${s.r ? ` · ${fmt(s.r)} km` : ""}` : `${fmt(s.w) || 0} kg × ${s.r}${s.rir !== "" && s.rir != null ? ` · RIR ${s.rir}` : ""}`}</span></div>`).join("")}
+      ${en.sets.map((s, i) => `<div class="row between small"><span class="muted">${s.type === "W" ? "Aufwärmen" : `Satz ${i + 1 - en.sets.slice(0, i).filter((x) => x.type === "W").length}`}${s.pr ? " ★" : ""}</span><span>${s.u ? `${fmt(s.r)} ${s.u === "s" ? "s" : "Wdh."}${s.side ? ` · ${s.side}` : ""}` : cardio ? `${fmt(s.w) || "–"} min${s.r ? ` · ${fmt(s.r)} km` : ""}` : `${fmt(s.w) || 0} kg × ${s.r}${s.rir !== "" && s.rir != null ? ` · RIR ${s.rir}` : ""}`}</span></div>`).join("")}
     </div>`;
   }
-  html += `${state.current ? "" : `<button class="btn block" data-act="repeat" data-id="${w.id}">Dieses Training wiederholen</button>`}
+  html += `${w.program && getProgram(w.program) ? `<button class="btn primary block" data-act="prog-start" data-id="${h(w.program)}">Programm noch einmal starten</button>` : state.current || w.program ? "" : `<button class="btn block" data-act="repeat" data-id="${w.id}">Dieses Training wiederholen</button>`}
     <button class="btn danger block mt" data-act="del-workout" data-id="${w.id}">Training löschen</button>`;
   view.innerHTML = html;
 }
@@ -450,11 +510,12 @@ function renderExerciseDetail(id) {
   const ex = getEx(id);
   setTop(exName(ex));
   let html = "";
-  if (ex.img?.length) html += `<div class="gallery">${ex.img.map((u) => `<img loading="lazy" src="${h(u)}" alt="">`).join("")}</div>`;
+  if (ex.img?.length) html += mediaHtml(ex);
   html += `<div class="card">${ex.de && ex.de !== ex.n ? `<p class="muted small">${h(ex.n)}</p>` : ""}
     <div>${(ex.pm || []).map((g) => `<span class="tag p">${GROUPS[g]}</span>`).join("")}${(ex.sm || []).map((g) => `<span class="tag">${GROUPS[g]}</span>`).join("")}${isCardio(ex) ? `<span class="tag p">Cardio</span>` : ""}</div>
     ${ex.eq?.length ? `<p class="small muted mt">Geräte: ${ex.eq.map(equipName).join(", ")}</p>` : ""}
-    ${ex.d ? `<p class="desc mt">${h(ex.d)}</p>` : ""}</div>`;
+    <div class="mt">${howtoHtml(ex)}</div>
+    <a class="btn block mt" href="${h(ytUrl(ex))}" target="_blank" rel="noopener">▶ Video-Anleitung suchen</a></div>`;
 
   // eigene Historie
   const hist = [];
@@ -474,7 +535,7 @@ function renderExerciseDetail(id) {
     html += `<div class="list">${hist.map(({ w, en }) => `<a class="item" href="#/w/${w.id}"><div class="grow"><div class="sub">${dateFmt(w.date)}</div>
       <div>${en.sets.map((s) => isCardio(ex) ? `${fmt(s.w)} min` : `${fmt(s.w) || 0}×${s.r}`).join(" · ")}</div></div></a>`).join("")}</div>`;
   }
-  if (ex.src) html += `<p class="small muted mt">Bildquelle: ${ex.src === "wger" ? "wger.de (CC-BY-SA)" : "free-exercise-db (gemeinfrei)"}</p>`;
+  if (ex.src) html += `<p class="small muted mt">Bildquelle: ${ex.src === "lib" ? h(ex.credit) : ex.src === "wger" ? "wger.de (CC-BY-SA)" : "free-exercise-db (gemeinfrei)"}</p>`;
   if (ex.custom) html += `<button class="btn danger block mt" data-act="del-custom" data-id="${h(ex.id)}">Eigene Übung löschen</button>`;
   view.innerHTML = html;
 }
@@ -541,6 +602,7 @@ function renderMore() {
   view.innerHTML = `
     ${standalone ? "" : `<div class="card hero"><h3>Auf den Homescreen legen</h3>
       <p class="small">In Safari unten auf <b>Teilen</b> (□↑) tippen, dann <b>„Zum Home-Bildschirm“</b>. Danach startet die App wie eine normale App, auch offline.</p></div>`}
+    <h2>Auswertung</h2><div class="list"><a class="item chev" href="#/volume"><div class="grow"><div class="name">Wochenvolumen</div><div class="sub">Sätze pro Muskelgruppe</div></div></a></div>
     <h2>Einstellungen</h2><div class="card">
       <label class="lbl">Gewichtssteigerung bei Progression</label>
       <select class="field" data-set="increment">${opt([1, 1.25, 2, 2.5, 5], st.increment, (v) => `${fmt(v)} kg`)}</select>
@@ -706,7 +768,9 @@ document.addEventListener("click", (e) => {
       break;
     }
     case "add-ex": openPicker((id) => { cur.entries.push(newEntry(id)); save(); renderWorkout(); window.scrollTo(0, document.body.scrollHeight); }); break;
-    case "ex-info": e.preventDefault(); location.hash = `#/ex/${b.dataset.id}`; break;
+    case "ex-view": case "ex-info": e.preventDefault(); openViewer(b.dataset.id); break;
+    case "prog-start": startProgram(b.dataset.id); break;
+    case "run-resume": resumeProgram(); break;
     case "del-workout":
       if (confirm("Dieses Training löschen?")) { state.workouts = state.workouts.filter((w) => w.id !== b.dataset.id); save(); go("#/training"); }
       break;
@@ -794,7 +858,13 @@ document.addEventListener("click", (e) => {
   view.innerHTML = `<div class="empty">Lade Übungen…</div>`;
   try { await loadExercises(); }
   catch { view.innerHTML = `<div class="empty">Übungen konnten nicht geladen werden. Bitte mit Internet erneut öffnen.</div>`; return; }
+  initPlayer({ openViewer, openSmall, closeSheet, toast, go, keepAwake });
   lastHash = location.hash;
   render();
-  if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});
+  if ("serviceWorker" in navigator && location.protocol === "https:") {
+    navigator.serviceWorker.register("sw.js").catch(() => {});
+    // Übungsbilder im Hintergrund laden, damit Programme auch ohne Netz laufen
+    const imgs = LIB.flatMap((e) => e.img);
+    (window.requestIdleCallback || setTimeout)(async () => { for (const u of imgs) { try { await fetch(u); } catch { return; } } });
+  }
 })();

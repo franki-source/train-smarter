@@ -1,5 +1,6 @@
 // Übungsdatenbank, Muskelgruppen, Vorlagen
 import { state } from "./store.js";
+import { LIB } from "./library.js";
 
 export const GROUPS = {
   brust: "Brust",
@@ -38,7 +39,7 @@ let byId = new Map();
 
 export async function loadExercises() {
   const res = await fetch("data/exercises.json");
-  base = await res.json();
+  base = [...LIB, ...(await res.json())]; // kuratierte Rücken-/Core-Übungen zuerst
   reindex();
 }
 
@@ -68,7 +69,7 @@ export function searchExercises(q, group, onlyImg) {
   }
   // Übungen mit Bild und bereits genutzte zuerst
   const used = usedCounts();
-  return list.sort((a, b) => (used[b.id] || 0) - (used[a.id] || 0) || (!!b.img - !!a.img) || exName(a).localeCompare(exName(b), "de"));
+  return list.sort((a, b) => (used[b.id] || 0) - (used[a.id] || 0) || (!!b.lib - !!a.lib) || (!!b.img - !!a.img) || exName(a).localeCompare(exName(b), "de"));
 }
 
 let usedCache = null, usedLen = -1;

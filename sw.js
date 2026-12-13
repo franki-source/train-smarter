@@ -1,9 +1,9 @@
 // Service Worker: App offline verfügbar machen, Übungsbilder zwischenspeichern.
 // Bei jeder Änderung an App-Dateien VERSION hochzählen.
-const VERSION = "ts-v1";
+const VERSION = "ts-v2";
 const SHELL = [
   "./", "index.html", "manifest.webmanifest", "css/app.css",
-  "js/app.js", "js/store.js", "js/data.js", "js/logic.js",
+  "js/app.js", "js/store.js", "js/data.js", "js/logic.js", "js/library.js", "js/ui.js", "js/player.js",
   "data/exercises.json", "icons/icon-180.png", "icons/icon-192.png", "icons/icon-512.png",
 ];
 
@@ -14,7 +14,7 @@ self.addEventListener("install", (e) => {
 self.addEventListener("activate", (e) => {
   e.waitUntil(
     caches.keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== VERSION && k !== "ts-img").map((k) => caches.delete(k))))
+      .then((keys) => Promise.all(keys.filter((k) => k !== VERSION && k !== "ts-img" && k !== "ts-media").map((k) => caches.delete(k))))
       .then(() => self.clients.claim())
   );
 });
@@ -32,6 +32,20 @@ self.addEventListener("fetch", (e) => {
         if (hit) return hit;
         const res = await fetch(req);
         if (res.ok || res.type === "opaque") c.put(req, res.clone());
+        return res;
+      })
+    );
+    return;
+  }
+
+  // Eigene Übungsbilder (media/): beim ersten Abruf merken, danach offline verfügbar
+  if (url.origin === location.origin && url.pathname.includes("/media/")) {
+    e.respondWith(
+      caches.open("ts-media").then(async (c) => {
+        const hit = await c.match(req);
+        if (hit) return hit;
+        const res = await fetch(req);
+        if (res.ok) c.put(req, res.clone());
         return res;
       })
     );

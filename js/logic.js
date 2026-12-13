@@ -73,6 +73,11 @@ export function suggest(exId, { sets = 3, repMin = 8, repMax = 12, rir = "", del
     for (let i = 0; i < sets; i++) out.push({ w: last?.sets[i]?.w ?? last?.sets.at(-1)?.w ?? "", r: last?.sets[i]?.r ?? "", rir: "" });
     return { sets: out, hint: last ? "Letztes Mal: " + last.sets.map((s) => `${s.w || "–"} min`).join(", ") : "" };
   }
+  if (last?.sets.some((s) => s.u === "s")) {
+    // Zeitübung (z. B. Plank aus einem Programm): Sekunden statt Wiederholungen
+    for (let i = 0; i < sets; i++) out.push({ w: "", r: last.sets[i]?.r ?? last.sets.at(-1).r, rir: "" });
+    return { sets: out, hint: `Zeitübung: in der Spalte Wdh die Sekunden eintragen (letztes Mal ${last.sets.map((s) => s.r).join(", ")} s)` };
+  }
   if (!last) {
     for (let i = 0; i < sets; i++) out.push({ w: "", r: repMin, rir });
     return { sets: out, hint: "Erstes Mal: Gewicht wählen, bei dem " + repMin + "–" + repMax + " Wdh. mit RIR " + (rir === "" ? "2" : rir) + " gehen." };
