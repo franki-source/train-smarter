@@ -11,7 +11,7 @@ import { h, mediaHtml, howtoHtml, ytUrl } from "./ui.js";
 import { PROGRAMS, getProgram, progMinutes, progExerciseCount, LIB } from "./library.js";
 import { initPlayer, startProgram, resumeProgram } from "./player.js";
 
-const APP_VERSION = "ts-v5"; // gleich wie VERSION in sw.js halten
+const APP_VERSION = "ts-v6"; // gleich wie VERSION in sw.js halten
 const $ = (s, el = document) => el.querySelector(s);
 const view = $("#view");
 const dateFmt = (d, o = { weekday: "short", day: "2-digit", month: "2-digit" }) => new Date(d).toLocaleDateString("de-DE", o);
@@ -689,7 +689,9 @@ function renderMore() {
       <label class="btn block mt">Zusammenführen mit Datei<input type="file" accept="application/json,.json" id="mergefile" hidden></label>
     </div>
     <h2>Über</h2><div class="card small muted">
-      <p>Train Smarter · private Web-App · Version ${APP_VERSION}</p>
+      <p>Train Smarter · private Web-App · <b style="color:var(--text)">Version ${APP_VERSION}</b></p>
+      <button class="btn block" data-act="update-app">App neu laden (Update erzwingen)</button>
+      <p class="small">Löscht nur den Zwischenspeicher der App-Dateien. Trainings und Einstellungen bleiben erhalten.</p>
       <p>Übungen und Bilder: <a href="https://wger.de" target="_blank" rel="noopener">wger.de</a> (CC-BY-SA) und <a href="https://github.com/yuhonas/free-exercise-db" target="_blank" rel="noopener">free-exercise-db</a> (gemeinfrei).</p>
     </div>`;
   $("#importfile").addEventListener("change", async (e) => {
@@ -927,6 +929,15 @@ document.addEventListener("click", (e) => {
       }
       break;
 
+    case "update-app":
+      (async () => {
+        try {
+          for (const r of await navigator.serviceWorker?.getRegistrations?.() || []) await r.unregister();
+          for (const k of await caches.keys()) if (k.startsWith("ts-v")) await caches.delete(k);
+        } catch { /* egal, dann eben nur neu laden */ }
+        location.reload();
+      })();
+      break;
     case "more-hist": histWeeks += 4; renderHistory(); break;
     case "vol": volOffset = Math.min(0, volOffset + Number(b.dataset.d)); renderVolume(); break;
     case "close-sheet": closeSheet(); break;

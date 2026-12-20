@@ -1,6 +1,6 @@
 // Service Worker: App offline verfügbar machen, Übungsbilder zwischenspeichern.
 // Bei jeder Änderung an App-Dateien VERSION hochzählen.
-const VERSION = "ts-v5";
+const VERSION = "ts-v6";
 const SHELL = [
   "./", "index.html", "manifest.webmanifest", "css/app.css",
   "js/app.js", "js/store.js", "js/data.js", "js/logic.js", "js/library.js", "js/ui.js", "js/player.js",
@@ -8,7 +8,8 @@ const SHELL = [
 ];
 
 self.addEventListener("install", (e) => {
-  e.waitUntil(caches.open(VERSION).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
+  // cache: "reload" umgeht den Browser-Cache (GitHub Pages erlaubt 10 Min.), sonst landen alte Dateien im neuen Cache
+  e.waitUntil(caches.open(VERSION).then((c) => c.addAll(SHELL.map((u) => new Request(u, { cache: "reload" })))).then(() => self.skipWaiting()));
 });
 
 self.addEventListener("activate", (e) => {
