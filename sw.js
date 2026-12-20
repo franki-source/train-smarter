@@ -1,6 +1,6 @@
 // Service Worker: App offline verfügbar machen, Übungsbilder zwischenspeichern.
 // Bei jeder Änderung an App-Dateien VERSION hochzählen.
-const VERSION = "ts-v3";
+const VERSION = "ts-v4";
 const SHELL = [
   "./", "index.html", "manifest.webmanifest", "css/app.css",
   "js/app.js", "js/store.js", "js/data.js", "js/logic.js", "js/library.js", "js/ui.js", "js/player.js",

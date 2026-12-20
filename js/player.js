@@ -94,10 +94,96 @@ function tick() {
   if (left <= 0) { beep(1000, 0.35); navigator.vibrate?.([200, 100, 200]); complete(); }
 }
 
+// ---- Reihenfolge ist frei: Übungen können übersprungen und später nachgeholt werden ----
+const isDone = (idx) => !!state.run.log[idx];
+const workIdx = (ei) => steps.reduce((a, s, k) => (s.type === "work" && s.ei === ei ? [...a, k] : a), []);
+const exCount = () => (steps.find((s) => s.type === "work")?.total ?? 0);
+const exOpen = (ei) => workIdx(ei).some((k) => !isDone(k));
+
+// Erster offener Satz einer Übung (sonst der erste Satz, falls schon alles erledigt ist)
+const entryStep = (ei) => { const ks = workIdx(ei); return ks.find((k) => !isDone(k)) ?? ks[0]; };
+
+// Nächste Übung mit offenen Sätzen, ab "from" (exklusiv), danach von vorn. Gibt { ei, wrapped } oder null.
+function nextOpenExercise(from) {
+  const n = exCount();
+  for (let d = 1; d <= n; d++) {
+    const ei = (from + d) % n;
+    if (ei !== from && exOpen(ei)) return { ei, wrapped: from + d >= n };
+  }
+  return null;
+}
+
+// Springt zu einer Übung. Davor läuft (wenn möglich) die Pause, damit der Wechsel zum Gerät Zeit hat.
+function gotoExercise(ei, withRest) {
+  const k = entryStep(ei);
+  if (k === undefined) return;
+  if (withRest && k > 0 && steps[k - 1].type === "rest") enter(k - 1, true);
+  else enter(k, false);
+}
+
 function complete() {
   const i = state.run.i, st = steps[i];
-  if (st.type === "work") state.run.log[i] = { exId: st.exId, sec: st.sec, reps: st.reps, side: st.side };
+  if (st.type === "work") {
+    const wasDone = isDone(i); // Wiederholung einer schon erledigten Übung
+    state.run.log[i] = { exId: st.exId, sec: st.sec, reps: st.reps, side: st.side };
+    // Folgt in derselben Übung noch ein Satz (offen, oder beim Wiederholen), geht es normal weiter.
+    const same = workIdx(st.ei).find((k) => k > i && (wasDone || !isDone(k)));
+    if (same !== undefined) { enter(i + 1, true); return; }
+    // Übung fertig: nächste offene Übung suchen
+    const nx = nextOpenExercise(st.ei);
+    if (!nx) {
+      if (!wasDone) { finish(); return; }
+      running = false; save();
+      ctx.openSmall("Alles erledigt", `<p class="muted small">Alle Übungen sind abgeschlossen.</p>
+        <button class="btn primary block mt" data-pl="end-save">Beenden und speichern</button>
+        <button class="btn block mt" data-act="close-sheet">Weiter ansehen</button>`);
+      return;
+    }
+    if (nx.wrapped) { askWrap(nx.ei); return; }
+    gotoExercise(nx.ei, true);
+    return;
+  }
   enter(i + 1, true);
+}
+
+// Am Ende der Liste sind noch übersprungene Übungen offen
+function askWrap(ei) {
+  running = false; save();
+  const open = [...Array(exCount()).keys()].filter(exOpen).length;
+  ctx.openSmall("Noch Übungen offen", `<p class="muted small">${open} ${open === 1 ? "Übung ist" : "Übungen sind"} noch nicht fertig, zum Beispiel weil das Gerät besetzt war.</p>
+    <button class="btn primary block mt" data-pl="goto" data-ei="${ei}">Zur offenen Übung</button>
+    <button class="btn block mt" data-pl="overview">Übersicht ansehen</button>
+    <button class="btn danger block mt" data-pl="end-save">Beenden und speichern</button>`);
+}
+
+// Übersicht: alle Übungen mit Status, antippen = hinspringen
+function openOverview() {
+  if (running) { running = false; leftMs = Math.max(0, endAt - Date.now()); syncMain(); } // Timer anhalten, solange man stöbert
+  const cur = steps[state.run.i].type === "rest" ? steps[state.run.i + 1]?.ei : steps[state.run.i].ei;
+  const n = exCount();
+  const info = [];
+  for (let ei = 0; ei < n; ei++) {
+    const ks = workIdx(ei);
+    info.push({ ei, st: steps[ks[0]], done: ks.filter(isDone).length, total: ks.length });
+  }
+  const finished = info.filter((x) => x.done === x.total).length;
+  let html = `<p class="small muted">${finished} von ${n} Übungen erledigt. Tippe auf eine Übung, um direkt dorthin zu springen. Nichts geht verloren.</p>`;
+  const blocks = [...new Set(info.map((x) => x.st.block))];
+  for (const b of blocks) {
+    html += `<h2>${h(b)}</h2><div class="list">`;
+    for (const x of info.filter((y) => y.st.block === b)) {
+      const ex = getEx(x.st.exId);
+      const status = x.done === x.total ? "done" : x.done ? "part" : "open";
+      const dose = `${x.st.sets} × ${x.st.sec ? `${x.st.sec} s` : `${x.st.reps} Wdh.`}${x.st.perSide ? " pro Seite" : ""}`;
+      const prog = status === "done" ? "erledigt" : status === "part" ? `${x.done} von ${x.total} erledigt` : "offen";
+      html += `<button class="item pl-ov ${status}${x.ei === cur ? " cur" : ""}" data-pl="goto" data-ei="${x.ei}">
+        <span class="pl-dot">${status === "done" ? "✓" : status === "part" ? "◐" : ""}</span>
+        <div class="grow"><div class="name">${h(exName(ex))}${x.ei === cur ? ` <span class="tag p">jetzt</span>` : ""}</div>
+        <div class="sub">${dose} · ${prog}</div></div></button>`;
+    }
+    html += `</div>`;
+  }
+  ctx.openSheet("Übersicht", html);
 }
 
 function render() {
@@ -108,8 +194,10 @@ function render() {
   const side = w.side ? ` · ${w.side}` : "";
   const setTxt = w.sets > 1 || w.side ? `Satz ${w.set} von ${w.sets}${side}` : "";
   const nextIsNewEx = rest && steps[i - 1] && steps[i - 1].ei !== w.ei;
-  const progress = Math.round((i / steps.length) * 100);
-  const prevWork = steps.slice(0, i).some((s) => s.type === "work");
+  const progress = Math.round((Object.keys(state.run.log).length / steps.filter((s) => s.type === "work").length) * 100);
+  const curEi = w.ei, nEx = exCount();
+  const hasPrev = nEx > 1 && curEi > 0;
+  const hasNext = !!nextOpenExercise(curEi) && nEx > 1;
 
   let main;
   if (rest) {
@@ -133,17 +221,20 @@ function render() {
       <button class="pl-x" data-pl="quit" aria-label="Beenden">✕</button>
       <div class="pl-prog"><i style="width:${progress}%"></i></div>
       <span id="pl-el" class="pl-clock">0:00</span>
+      <button class="pl-x pl-list" data-pl="overview" aria-label="Übersicht aller Übungen">☰</button>
     </div>
     <div class="pl-body">
       ${mediaHtml(ex, "pl-demo")}
       ${main}
       ${cueHtml}
       <button class="btn ghost" data-pl="info">Alle Hinweise &amp; Video</button>
+      ${!rest && hasNext ? `<button class="btn ghost" data-pl="next">Gerät besetzt? Später machen</button>` : ""}
     </div>
     <div class="pl-ctl">
-      <button class="pl-sm" data-pl="prev" ${prevWork ? "" : "disabled"} aria-label="Zurück">‹</button>
+      <button class="pl-sm" data-pl="prev" ${hasPrev ? "" : "disabled"} aria-label="Vorherige Übung">‹</button>
       <button class="pl-main" id="pl-main" data-pl="main"></button>
-      <button class="pl-sm" data-pl="${rest ? "plus" : "next"}" aria-label="${rest ? "15 Sekunden mehr" : "Überspringen"}">${rest ? "+15" : "›"}</button>
+      ${rest ? `<button class="pl-sm" data-pl="plus" aria-label="15 Sekunden mehr">+15</button>`
+        : `<button class="pl-sm" data-pl="next" ${hasNext ? "" : "disabled"} aria-label="Übung später machen, zur nächsten springen">›</button>`}
     </div>`;
   syncMain();
   tick();
@@ -157,11 +248,8 @@ function syncMain() {
   b.classList.toggle("running", running && st.type === "work");
 }
 
-function jumpPrev() {
-  let j = state.run.i - 1;
-  while (j >= 0 && steps[j].type !== "work") j--;
-  if (j >= 0) enter(j, false);
-}
+// Die Übung, in der man gerade ist (auch während der Pause: die, die als Nächstes kommt)
+const currentEi = () => { const s = steps[state.run.i]; return s.type === "rest" ? steps[state.run.i + 1].ei : s.ei; };
 
 function onClick(e) {
   const b = e.target.closest("[data-pl]");
@@ -177,8 +265,14 @@ function onClick(e) {
         syncMain();
       } else complete();
       break;
-    case "next": enter(st.type === "work" && steps[i + 1]?.type === "rest" ? i + 2 : i + 1, st.type === "rest"); break;
-    case "prev": jumpPrev(); break;
+    case "next": { // Übung später: zur nächsten offenen springen, diese bleibt offen
+      const nx = nextOpenExercise(currentEi());
+      if (nx) { ctx.closeSheet(); gotoExercise(nx.ei, false); } else ctx.toast("Keine weitere offene Übung");
+      break;
+    }
+    case "prev": if (currentEi() > 0) gotoExercise(currentEi() - 1, false); break;
+    case "overview": ctx.closeSheet(); openOverview(); break;
+    case "goto": ctx.closeSheet(); gotoExercise(Number(b.dataset.ei), false); break;
     case "plus": endAt += 15000; leftMs += 15000; totalMs += 15000; break;
     case "info": ctx.openViewer(steps[st.type === "rest" ? i + 1 : i].exId); break;
     case "quit":

@@ -1,4 +1,4 @@
-import { state, save, uid, exportBackup, importBackup, resetAll } from "./store.js";
+import { state, save, uid, exportBackup, importBackup, resetAll, mergeBackup, shareBackup } from "./store.js";
 import {
   GROUPS, TARGET, CATEGORY, TEMPLATES, loadExercises, reindex, getEx, exName, isCardio,
   searchExercises, equipName, catIcon,
@@ -50,6 +50,7 @@ const exSub = (ex) => [ex.de && ex.n !== ex.de ? ex.n : "", ...(ex.pm || []).map
 const routes = [
   [/^#\/training$/, renderTraining],
   [/^#\/workout$/, renderWorkout],
+  [/^#\/history$/, renderHistory],
   [/^#\/w\/(.+)$/, renderWorkoutDetail],
   [/^#\/prog$/, renderPrograms],
   [/^#\/prog\/(.+)$/, renderProgram],
@@ -64,7 +65,7 @@ const routes = [
 function render() {
   const hash = location.hash || "#/training";
   const tab = hash.split("/")[1];
-  const tabName = { workout: "training", w: "training", volume: "training", plan: "prog" }[tab] || tab;
+  const tabName = { workout: "training", w: "training", volume: "training", history: "training", plan: "prog" }[tab] || tab;
   document.querySelectorAll("#tabs a").forEach((a) => a.classList.toggle("on", a.dataset.tab === tabName));
   for (const [re, fn] of routes) {
     const m = hash.match(re);
@@ -129,13 +130,73 @@ function renderTraining() {
     <div><b>${wv.sets}</b><span>Sätze</span></div>
     <div><b>${Math.round(wv.tonnage).toLocaleString("de-DE")}</b><span>kg bewegt</span></div></div>`;
 
-  html += `<h2>Verlauf</h2>`;
-  const recent = state.workouts.slice(-15).reverse();
+  html += `<div class="row between"><h2>Letzte Trainings</h2>${state.workouts.length ? `<a class="small" href="#/history">Alle ansehen ›</a>` : ""}</div>`;
+  const recent = sortedWorkouts().slice(0, 5);
   html += recent.length
     ? `<div class="list">${recent.map((w) => `<a class="item chev" href="#/w/${w.id}">
         <div class="grow"><div class="name">${h(w.name)}</div>
-        <div class="sub">${dateFmt(w.date)} · ${w.entries.length} Übungen · ${w.entries.reduce((a, e) => a + e.sets.filter((s) => s.done).length, 0)} Sätze · ${mins(w.date, w.end)} min</div></div></a>`).join("")}</div>`
+        <div class="sub">${dateFmt(w.date, { weekday: "long", day: "2-digit", month: "2-digit" })} · ${w.entries.length} Übungen · ${w.entries.reduce((a, e) => a + e.sets.filter((s) => s.done).length, 0)} Sätze · ${mins(w.date, w.end)} min</div></div></a>`).join("")}</div>
+      ${state.workouts.length > recent.length ? `<a class="btn block" href="#/history">Alle ${state.workouts.length} Trainings im Verlauf</a>` : ""}`
     : `<div class="empty">Noch keine Trainings gespeichert.</div>`;
+  view.innerHTML = html;
+}
+
+// Neueste zuerst (nach Datum, nicht nach Speicherreihenfolge – wichtig, wenn Daten von einem zweiten Gerät zusammengeführt wurden)
+const sortedWorkouts = () => [...state.workouts].sort((a, b) => new Date(b.date) - new Date(a.date));
+
+// ================= Verlauf =================
+let histWeeks = 4;
+function setLine(s, cardio) {
+  if (s.u) return `${fmt(s.r)} ${s.u === "s" ? "s" : "Wdh."}`;
+  if (cardio) return `${fmt(s.w) || "–"} min`;
+  return `${fmt(s.w) || 0}×${s.r}`;
+}
+function histCard(w) {
+  const doneSets = w.entries.reduce((a, e) => a + e.sets.length, 0);
+  const prog = !!w.program;
+  const MAX = 8;
+  const rows = w.entries.slice(0, MAX).map((en) => {
+    const ex = getEx(en.exId), cardio = isCardio(ex);
+    const sets = en.sets.filter((s) => s.type !== "W");
+    let txt;
+    if (prog) {
+      const s0 = sets[0];
+      txt = s0 ? `${sets.length} × ${s0.u === "s" ? `${fmt(s0.r)} s` : `${fmt(s0.r)} Wdh.`}` : "";
+    } else {
+      txt = sets.map((s) => setLine(s, cardio)).join(" · ");
+    }
+    return `<li><span>${h(exName(ex))}</span><span>${h(txt)}</span></li>`;
+  }).join("");
+  const more = w.entries.length > MAX ? `<div class="more">+ ${w.entries.length - MAX} weitere Übungen</div>` : "";
+  return `<a class="hcard" href="#/w/${w.id}">
+    <div class="hd"><span class="day">${dateFmt(w.date, { weekday: "long", day: "numeric", month: "long" })}</span><span class="small muted">${timeFmt(w.date)} · ${mins(w.date, w.end)} min</span></div>
+    <div class="nm">${h(w.name)}</div>
+    <div class="small muted">${w.entries.length} Übungen · ${doneSets} Sätze</div>
+    <ul>${rows}</ul>${more}</a>`;
+}
+function renderHistory() {
+  setTop("Verlauf");
+  const all = sortedWorkouts();
+  if (!all.length) { view.innerHTML = `<div class="empty">Noch keine Trainings gespeichert.</div>`; return; }
+  const groups = new Map();
+  for (const w of all) {
+    const k = weekStart(w.date).getTime();
+    if (!groups.has(k)) groups.set(k, []);
+    groups.get(k).push(w);
+  }
+  const keys = [...groups.keys()];
+  const shown = keys.slice(0, histWeeks);
+  const thisWeek = weekStart(new Date()).getTime();
+  const lw = new Date(thisWeek); lw.setDate(lw.getDate() - 7);
+  const lastWeek = lw.getTime();
+  let html = `<p class="small muted">${all.length} ${all.length === 1 ? "Training" : "Trainings"}, nach Wochen sortiert. Tippe auf ein Training für alle Details.</p>`;
+  for (const k of shown) {
+    const start = new Date(k), end = new Date(k); end.setDate(end.getDate() + 6);
+    const label = k === thisWeek ? "Diese Woche" : k === lastWeek ? "Letzte Woche" : `Woche ab ${dateFmt(start, { day: "2-digit", month: "2-digit" })}`;
+    const list = groups.get(k);
+    html += `<h2 class="hist-week"><span>${label}</span><small>${dateFmt(start, { day: "2-digit", month: "2-digit" })} – ${dateFmt(end, { day: "2-digit", month: "2-digit", year: "numeric" })} · ${list.length} ${list.length === 1 ? "Training" : "Trainings"}</small></h2>${list.map(histCard).join("")}`;
+  }
+  if (keys.length > shown.length) html += `<button class="btn block" data-act="more-hist">Ältere Wochen anzeigen</button>`;
   view.innerHTML = html;
 }
 
@@ -370,7 +431,7 @@ timerEl.addEventListener("click", (e) => {
 function renderWorkoutDetail(id) {
   const w = state.workouts.find((x) => x.id === id);
   if (!w) { go("#/training"); return; }
-  setTop(w.name);
+  setTop(w.name, `<a class="btn ghost sm" href="#/history">‹ Verlauf</a>`);
   const work = w.entries.flatMap((en) => (isCardio(getEx(en.exId)) ? [] : en.sets.filter((s) => s.type !== "W")));
   const prs = w.entries.reduce((a, en) => a + en.sets.filter((s) => s.pr).length, 0);
   let html = `<p class="muted">${dateFmt(w.date, { weekday: "long", day: "numeric", month: "long", year: "numeric" })} · ${timeFmt(w.date)}–${timeFmt(w.end)} Uhr</p>
@@ -615,8 +676,16 @@ function renderMore() {
       <p class="small muted">Deine Daten liegen nur auf diesem Gerät. Mach ab und zu eine Sicherung (z. B. in iCloud Drive).</p>
       <p class="small">${state.workouts.length} Trainings · ${state.mesos.length} Mesozyklen · ${state.customExercises.length} eigene Übungen</p>
       <button class="btn block mt" data-act="export">Sicherung exportieren</button>
-      <label class="btn block mt">Sicherung importieren<input type="file" accept="application/json,.json" id="importfile" hidden></label>
+      <label class="btn block mt">Sicherung importieren (ersetzt alles)<input type="file" accept="application/json,.json" id="importfile" hidden></label>
       <button class="btn danger block mt" data-act="reset">Alle Daten löschen</button>
+    </div>
+    <h2>Zweites Telefon</h2><div class="card">
+      <p class="small muted">Nutzt du die App auf zwei Telefonen? So gleichst du sie ab, ohne dass etwas verloren geht oder doppelt erscheint:</p>
+      <ol class="howto small"><li>Auf Telefon A: <b>Senden</b> und per AirDrop, Mail oder in iCloud Drive ablegen.</li>
+        <li>Auf Telefon B: <b>Zusammenführen</b> und die Datei wählen.</li>
+        <li>Danach dasselbe in die andere Richtung.</li></ol>
+      <button class="btn block mt" data-act="share">Senden an anderes Telefon</button>
+      <label class="btn block mt">Zusammenführen mit Datei<input type="file" accept="application/json,.json" id="mergefile" hidden></label>
     </div>
     <h2>Über</h2><div class="card small muted">
       <p>Train Smarter · private Web-App</p>
@@ -628,6 +697,17 @@ function renderMore() {
     if (!confirm("Sicherung importieren? Die aktuellen Daten auf diesem Gerät werden ersetzt.")) return;
     try { await importBackup(f); reindex(); toast("Sicherung importiert"); render(); }
     catch (err) { alert(err.message); }
+  });
+  $("#mergefile").addEventListener("change", async (e) => {
+    const f = e.target.files[0];
+    if (!f) return;
+    try {
+      const r = await mergeBackup(f);
+      reindex();
+      const parts = [r.workouts && `${r.workouts} Trainings`, r.mesos && `${r.mesos} Zyklen`, r.exercises && `${r.exercises} eigene Übungen`, r.notes && `${r.notes} Notizen`].filter(Boolean);
+      toast(parts.length ? `Übernommen: ${parts.join(", ")}` : "Schon alles vorhanden, nichts Neues");
+      render();
+    } catch (err) { alert(err.message); }
   });
 }
 view.addEventListener("change", (e) => {
@@ -772,7 +852,11 @@ document.addEventListener("click", (e) => {
     case "prog-start": startProgram(b.dataset.id); break;
     case "run-resume": resumeProgram(); break;
     case "del-workout":
-      if (confirm("Dieses Training löschen?")) { state.workouts = state.workouts.filter((w) => w.id !== b.dataset.id); save(); go("#/training"); }
+      if (confirm("Dieses Training löschen?")) {
+        state.workouts = state.workouts.filter((w) => w.id !== b.dataset.id);
+        (state.deleted ||= []).push(b.dataset.id); // merkt sich das Löschen, damit es beim Zusammenführen nicht zurückkommt
+        save(); go("#/history");
+      }
       break;
 
     // Plan
@@ -842,9 +926,11 @@ document.addEventListener("click", (e) => {
       }
       break;
 
+    case "more-hist": histWeeks += 4; renderHistory(); break;
     case "vol": volOffset = Math.min(0, volOffset + Number(b.dataset.d)); renderVolume(); break;
     case "close-sheet": closeSheet(); break;
     case "export": exportBackup(); break;
+    case "share": shareBackup().then((r) => { if (r === "downloaded") toast("Datei gespeichert"); }); break;
     case "reset":
       if (confirm("Wirklich ALLE Trainings, Pläne und eigenen Übungen auf diesem Gerät löschen?") && confirm("Sicher? Das lässt sich nicht rückgängig machen.")) {
         resetAll(); reindex(); stopTimer(); toast("Alle Daten gelöscht"); go("#/training");
@@ -858,7 +944,7 @@ document.addEventListener("click", (e) => {
   view.innerHTML = `<div class="empty">Lade Übungen…</div>`;
   try { await loadExercises(); }
   catch { view.innerHTML = `<div class="empty">Übungen konnten nicht geladen werden. Bitte mit Internet erneut öffnen.</div>`; return; }
-  initPlayer({ openViewer, openSmall, closeSheet, toast, go, keepAwake });
+  initPlayer({ openViewer, openSmall, openSheet, closeSheet, toast, go, keepAwake });
   lastHash = location.hash;
   render();
   if ("serviceWorker" in navigator && location.protocol === "https:") {
