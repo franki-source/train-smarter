@@ -186,6 +186,20 @@ function openOverview() {
   ctx.openSheet("Übersicht", html);
 }
 
+// Die nächsten offenen Übungen (nach der aktuellen, danach von vorn), zum direkten Antippen
+function upcomingHtml(curEi) {
+  const n = exCount(), out = [];
+  for (let d = 1; d < n && out.length < 3; d++) {
+    const ei = (curEi + d) % n;
+    if (exOpen(ei)) out.push(ei);
+  }
+  if (!out.length) return "";
+  return `<div class="pl-up"><div class="pl-label">Danach im Programm</div>${out.map((ei) => {
+    const s = steps[workIdx(ei)[0]];
+    return `<button class="pl-upi" data-pl="goto" data-ei="${ei}"><span>${h(exName(getEx(s.exId)))}</span><i>vorziehen ›</i></button>`;
+  }).join("")}</div>`;
+}
+
 function render() {
   const i = state.run.i, st = steps[i];
   const rest = st.type === "rest";
@@ -221,7 +235,7 @@ function render() {
       <button class="pl-x" data-pl="quit" aria-label="Beenden">✕</button>
       <div class="pl-prog"><i style="width:${progress}%"></i></div>
       <span id="pl-el" class="pl-clock">0:00</span>
-      <button class="pl-x pl-list" data-pl="overview" aria-label="Übersicht aller Übungen">☰</button>
+      <button class="pl-ovbtn" data-pl="overview" aria-label="Übersicht aller Übungen">☰ Übungen</button>
     </div>
     <div class="pl-body">
       ${mediaHtml(ex, "pl-demo")}
@@ -229,6 +243,7 @@ function render() {
       ${cueHtml}
       <button class="btn ghost" data-pl="info">Alle Hinweise &amp; Video</button>
       ${!rest && hasNext ? `<button class="btn ghost" data-pl="next">Gerät besetzt? Später machen</button>` : ""}
+      ${upcomingHtml(curEi)}
     </div>
     <div class="pl-ctl">
       <button class="pl-sm" data-pl="prev" ${hasPrev ? "" : "disabled"} aria-label="Vorherige Übung">‹</button>
